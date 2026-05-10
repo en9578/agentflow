@@ -14,6 +14,7 @@ import com.agentflow.memory.store.InMemoryMemoryStore;
 import com.agentflow.memory.store.MemoryStore;
 import com.agentflow.model.ModelProvider;
 import com.agentflow.model.ModelRouter;
+import com.agentflow.model.provider.DeepSeekReasoningInterceptor;
 import com.agentflow.model.provider.SpringAIModelProvider;
 import com.agentflow.orchestration.OrchestratorFactory;
 import com.agentflow.reasoning.ReasoningLoop;
@@ -28,8 +29,8 @@ import com.agentflow.tool.mcp.MCPToolProvider;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -164,13 +165,27 @@ public class AgentFlowAutoConfiguration {
     public static class SpringAIIntegrationConfig {
 
         @Bean
-        @ConditionalOnBean(ChatModel.class)
-        @ConditionalOnMissingBean(ModelProvider.class)
-        public ModelProvider springAIModelProvider(ChatModel chatModel, AgentFlowProperties properties) {
+        public ModelProvider springAIModelProvider(ObjectProvider<ChatModel> chatModelProvider, AgentFlowProperties properties) {
+            ChatModel chatModel = chatModelProvider.getIfAvailable();
+            if (chatModel == null) {
+                log.info("No ChatModel bean available, skipping SpringAIModelProvider creation");
+                return null;
+            }
             String defaultModel = properties.getModel().getDefaultModel();
             List<String> supportedModels = List.of(defaultModel);
             log.info("Creating SpringAIModelProvider with default model: {}", defaultModel);
             return new SpringAIModelProvider(chatModel, "spring-ai", defaultModel, supportedModels);
+        }
+
+        @Bean
+        public org.springframework.boot.web.client.RestClientCustomizer reasoningContentRestClientCustomizer(
+                ObjectProvider<org.springframework.ai.autoconfigure.openai.OpenAiConnectionProperties> connectionProperties) {
+            return builder -> {
+                var props = connectionProperties.getIfAvailable();
+                String baseUrl = props != null ? props.getBaseUrl() : "https://api.openai.com";
+                builder.requestInterceptor(new DeepSeekReasoningInterceptor(baseUrl));
+                log.debug("Registered DeepSeek reasoning content interceptor for base URL: {}", baseUrl);
+            };
         }
     }
 }

@@ -84,7 +84,9 @@ public class ReActReasoningLoop implements ReasoningLoop {
                 continue;
             }
 
-            messages.add(Message.assistant(response.getContent(), null));
+            String reasoningContent = (String) response.getMetadata().get("reasoning_content");
+            messages.add(Message.assistantWithToolCallsAndReasoning(
+                response.getContent(), response.getToolCalls(), reasoningContent, null));
 
             if (response.getToolCalls() == null || response.getToolCalls().isEmpty()) {
                 steps.add(ReasoningStep.finalAnswer(response.getContent(), response.getTokenUsage()));
@@ -101,12 +103,12 @@ public class ReActReasoningLoop implements ReasoningLoop {
                     String result = toolExecutor.execute(toolCall, availableTools, context);
                     results.add(ToolResult.success(toolCall.id(), result,
                         System.currentTimeMillis() - toolStart));
-                    messages.add(Message.toolResult(toolCall.functionName(), result, response.getContent()));
+                    messages.add(Message.toolResultWithCallId(toolCall.id(), toolCall.functionName(), result));
                 } catch (Exception e) {
                     results.add(ToolResult.failure(toolCall.id(), e.getMessage(),
                         System.currentTimeMillis() - toolStart));
-                    messages.add(Message.toolResult(toolCall.functionName(),
-                        "Error: " + e.getMessage(), response.getContent()));
+                    messages.add(Message.toolResultWithCallId(toolCall.id(), toolCall.functionName(),
+                        "Error: " + e.getMessage()));
                 }
             }
 

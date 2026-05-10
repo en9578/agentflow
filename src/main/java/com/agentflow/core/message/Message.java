@@ -5,6 +5,11 @@ import java.util.*;
 
 public class Message {
 
+    public static final String META_TOOL_CALLS = "__tool_calls__";
+    public static final String META_TOOL_CALL_ID = "__tool_call_id__";
+    public static final String META_TOOL_NAME = "tool_name";
+    public static final String META_REASONING_CONTENT = "__reasoning_content__";
+
     public enum Role {
         SYSTEM, USER, ASSISTANT, TOOL, SYSTEM_EVENT
     }
@@ -43,9 +48,69 @@ public class Message {
             Map.of(), Instant.now(), parentId, null);
     }
 
+    public static Message assistantWithToolCalls(String content, List<ToolCall> toolCalls, String parentId) {
+        return new Message(UUID.randomUUID().toString(), Role.ASSISTANT, content,
+            Map.of(META_TOOL_CALLS, toolCalls != null ? List.copyOf(toolCalls) : List.of()),
+            Instant.now(), parentId, null);
+    }
+
+    public static Message assistantWithToolCallsAndReasoning(String content, List<ToolCall> toolCalls,
+                                                              String reasoningContent, String parentId) {
+        Map<String, Object> meta = new HashMap<>();
+        meta.put(META_TOOL_CALLS, toolCalls != null ? List.copyOf(toolCalls) : List.of());
+        if (reasoningContent != null && !reasoningContent.isEmpty()) {
+            meta.put(META_REASONING_CONTENT, reasoningContent);
+        }
+        return new Message(UUID.randomUUID().toString(), Role.ASSISTANT, content,
+            Collections.unmodifiableMap(meta), Instant.now(), parentId, null);
+    }
+
     public static Message toolResult(String toolName, String result, String parentId) {
         return new Message(UUID.randomUUID().toString(), Role.TOOL, result,
-            Map.of("tool_name", toolName), Instant.now(), parentId, null);
+            Map.of(META_TOOL_NAME, toolName), Instant.now(), parentId, null);
+    }
+
+    public static Message toolResultWithCallId(String toolCallId, String toolName, String result) {
+        Map<String, Object> meta = new HashMap<>();
+        meta.put(META_TOOL_NAME, toolName);
+        meta.put(META_TOOL_CALL_ID, toolCallId);
+        return new Message(UUID.randomUUID().toString(), Role.TOOL, result,
+            Collections.unmodifiableMap(meta), Instant.now(), null, null);
+    }
+
+    @SuppressWarnings("unchecked")
+    public List<ToolCall> getToolCalls() {
+        Object obj = metadata.get(META_TOOL_CALLS);
+        if (obj instanceof List<?> list) {
+            return list.stream()
+                .filter(ToolCall.class::isInstance)
+                .map(ToolCall.class::cast)
+                .toList();
+        }
+        return List.of();
+    }
+
+    public String getToolCallId() {
+        Object obj = metadata.get(META_TOOL_CALL_ID);
+        return obj instanceof String s ? s : null;
+    }
+
+    public String getToolName() {
+        Object obj = metadata.get(META_TOOL_NAME);
+        return obj instanceof String s ? s : null;
+    }
+
+    public boolean hasToolCalls() {
+        return !getToolCalls().isEmpty();
+    }
+
+    public String getReasoningContent() {
+        Object obj = metadata.get(META_REASONING_CONTENT);
+        return obj instanceof String s ? s : null;
+    }
+
+    public boolean hasReasoningContent() {
+        return getReasoningContent() != null && !getReasoningContent().isEmpty();
     }
 
     public Message withMetadata(String key, Object value) {

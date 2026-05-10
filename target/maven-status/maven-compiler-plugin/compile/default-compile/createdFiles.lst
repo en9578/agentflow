@@ -14,10 +14,12 @@ com\agentflow\core\registry\InMemoryAgentRegistry.class
 com\agentflow\reasoning\ReasoningResult.class
 com\agentflow\reasoning\ReasoningStep.class
 com\agentflow\reasoning\planexecute\PlanExecuteReasoningLoop$PlanStep.class
+com\agentflow\model\provider\SpringAIModelProvider$AgentFlowFunctionCallback.class
 com\agentflow\core\exception\ModelNotFoundException.class
 com\agentflow\core\registry\InMemoryToolRegistry.class
 com\agentflow\reasoning\planexecute\PlanExecuteReasoningLoop$PlanExecuteConfig.class
 com\agentflow\core\annotation\ToolErrorStrategy.class
+com\agentflow\model\provider\DeepSeekReasoningInterceptor$BufferedClientHttpResponse.class
 com\agentflow\core\ParameterType.class
 com\agentflow\core\message\AgentResponse.class
 com\agentflow\memory\TokenCounter.class
@@ -61,6 +63,7 @@ com\agentflow\model\ModelRouter.class
 com\agentflow\memory\store\InMemoryMemoryStore.class
 com\agentflow\config\AgentFlowAutoConfiguration.class
 com\agentflow\core\annotation\OrchestrationMode.class
+com\agentflow\model\provider\DeepSeekReasoningInterceptor.class
 com\agentflow\core\exception\AgentFlowException.class
 com\agentflow\core\exception\OrchestrationException.class
 com\agentflow\orchestration\OrchestrationContext.class
@@ -68,6 +71,7 @@ com\agentflow\model\ModelProvider.class
 com\agentflow\memory\Memory.class
 com\agentflow\orchestration\OrchestrationStatus.class
 com\agentflow\core\MethodHandle.class
+com\agentflow\model\provider\ReasoningContentCapture.class
 com\agentflow\core\context\AgentContext$Builder.class
 com\agentflow\tool\ToolExecutor$1.class
 com\agentflow\model\provider\SpringAIModelProvider$1.class
