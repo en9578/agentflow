@@ -31,6 +31,11 @@ public class AgentResponse {
             List.of(), Map.of(), usage, 0);
     }
 
+    public static AgentResponse answer(String content, TokenUsage usage) {
+        return new AgentResponse(Status.SUCCESS, content, false,
+            List.of(), Map.of(), usage, 0);
+    }
+
     public static AgentResponse toolCall(List<ToolCall> calls, TokenUsage usage) {
         return new AgentResponse(Status.SUCCESS, null, false,
             calls, Map.of(), usage, 0);
@@ -39,6 +44,11 @@ public class AgentResponse {
     public static AgentResponse error(String errorMessage) {
         return new AgentResponse(Status.ERROR, errorMessage, true,
             List.of(), Map.of(), null, 0);
+    }
+
+    public boolean isCollaborationFinished() {
+        return isFinal && content != null
+            && content.toUpperCase().contains("[FINAL POSITION]");
     }
 
     public AgentResponse withMetadata(String key, String value) {

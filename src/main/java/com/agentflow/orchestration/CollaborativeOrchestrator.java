@@ -12,20 +12,20 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.*;
+import java.util.stream.Collectors;
 
 public class CollaborativeOrchestrator implements Orchestrator {
 
     private static final Logger log = LoggerFactory.getLogger(CollaborativeOrchestrator.class);
 
     private final List<Agent> participants;
-    private final Blackboard blackboard;
+    private Blackboard blackboard;
     private final int maxRounds;
+    private int currentRound = 0;
 
-    public CollaborativeOrchestrator(List<Agent> participants, Blackboard blackboard, int maxRounds) {
+    public CollaborativeOrchestrator(List<Agent> participants, int maxRounds) {
         this.participants = participants;
-        this.blackboard = blackboard;
         this.maxRounds = maxRounds;
     }
 
@@ -34,74 +34,295 @@ public class CollaborativeOrchestrator implements Orchestrator {
 
     @Override
     public OrchestrationResult orchestrate(OrchestrationContext context) {
-        if (blackboard != null) {
-            blackboard.post(context.getInitialMessage());
-        }
-        List<AgentExecutionRecord> records = new ArrayList<>();
+        this.blackboard = context.getBlackboard();
+        String topic = context.getInitialMessage().getContent();
 
-        for (int round = 0; round < maxRounds; round++) {
+        if (blackboard != null) {
+            blackboard.clear();
+            blackboard.post(Message.system("Discussion topic: " + topic));
+        }
+
+        List<DiscussionTurn> transcript = new ArrayList<>();
+        List<AgentExecutionRecord> records = new ArrayList<>();
+        currentRound = 0;
+
+        postOpeningStatement(topic);
+
+        for (currentRound = 0; currentRound < maxRounds; currentRound++) {
             context.checkCancelled();
 
-            for (Agent agent : participants) {
-                AgentContext agentCtx = context.getAgentContext(agent.getMetadata().name());
+            boolean roundHasNewContent = executeRound(context, transcript, records, topic);
+            if (!roundHasNewContent) {
+                break;
+            }
 
-                String roundPrompt = buildRoundPrompt(agent, round);
-                AgentResponse response = agent.receive(agentCtx, Message.user(roundPrompt));
+            if (detectConsensus(transcript)) {
+                log.info("Discussion reached consensus at round {}", currentRound + 1);
+                break;
+            }
 
-                if (blackboard != null) {
-                    blackboard.post(Message.assistant(response.getContent(), null));
-                }
-
-                records.add(new AgentExecutionRecord(
-                    agent.getMetadata().name(), agent.getMetadata().role(), round,
-                    Message.user(roundPrompt), response, response.getDurationMillis(),
-                    Instant.now(), Instant.now()
-                ));
-
-                if (response.isFinal()) {
-                    return OrchestrationResult.completed(context.getOrchestrationId(),
-                        records, aggregateTokenUsage(records), response.getContent());
-                }
+            if (detectMajorityFinalPosition(transcript)) {
+                log.info("Majority declared final position at round {}", currentRound + 1);
+                break;
             }
         }
 
-        String summary = summarizeDiscussion(records);
+        String finalSummary = buildFinalSummary(transcript, topic);
+        records.add(new AgentExecutionRecord(
+            "SYNTHESIZER", com.agentflow.core.annotation.AgentRole.WORKER, maxRounds,
+            Message.user(topic),
+            AgentResponse.finalAnswer(finalSummary, TokenUsage.empty()),
+            0, Instant.now(), Instant.now()
+        ));
+
         return OrchestrationResult.completed(context.getOrchestrationId(),
-            records, aggregateTokenUsage(records), summary);
+            records, aggregateTokenUsage(records), finalSummary);
     }
 
-    private String buildRoundPrompt(Agent agent, int round) {
-        StringBuilder sb = new StringBuilder();
-        sb.append("## Round ").append(round + 1).append(" Discussion\n\n");
+    private void postOpeningStatement(String topic) {
         if (blackboard != null) {
-            List<Message> discussion = blackboard.read(agent.getMetadata().name());
-            sb.append("### Recent Discussion\n");
-            for (Message msg : discussion) {
-                sb.append("[").append(msg.getRole()).append("]: ")
-                  .append(msg.getContent()).append("\n\n");
+            blackboard.post(Message.system(String.format(
+                "=== Round 1 Begins ===\n" +
+                "Participants: %s\n" +
+                "Each participant will now share their opening analysis.\n" +
+                "After all opening statements, Round 2 will allow direct responses to others' points.",
+                participants.stream().map(a -> a.getMetadata().name()).collect(Collectors.joining(", "))
+            )));
+        }
+    }
+
+    private boolean executeRound(OrchestrationContext context,
+                                  List<DiscussionTurn> transcript,
+                                  List<AgentExecutionRecord> records,
+                                  String topic) {
+        boolean hasNewContent = false;
+
+        for (int turnIdx = 0; turnIdx < participants.size(); turnIdx++) {
+            context.checkCancelled();
+            Agent agent = participants.get(turnIdx);
+
+            AgentContext agentCtx = context.getAgentContext(agent.getMetadata().name());
+            String speakerPrompt = buildCollaborativePrompt(agent, transcript, topic);
+
+            long startMs = System.currentTimeMillis();
+            AgentResponse response;
+            try {
+                response = agent.receive(agentCtx, Message.user(speakerPrompt));
+            } catch (Exception e) {
+                log.error("Agent {} failed: {}", agent.getMetadata().name(), e.getMessage());
+                response = AgentResponse.error("[" + agent.getMetadata().name() + "] Error: " + e.getMessage());
+            }
+            long durationMs = System.currentTimeMillis() - startMs;
+
+            DiscussionTurn turn = new DiscussionTurn(
+                currentRound, turnIdx,
+                agent.getMetadata().name(),
+                agent.getMetadata().description(),
+                agent.getMetadata().role(),
+                response.getContent() != null ? response.getContent() : "No response"
+            );
+            transcript.add(turn);
+            hasNewContent = true;
+
+            postToBlackboard(agent, response, turn);
+
+            records.add(new AgentExecutionRecord(
+                agent.getMetadata().name(), agent.getMetadata().role(), currentRound,
+                Message.user(speakerPrompt), response, durationMs, Instant.now(),
+                Instant.now()
+            ));
+
+            postRoundTransitionMarker(agent, turnIdx);
+
+            if (response.isCollaborationFinished()) {
+                log.info("{} explicitly declared FINAL POSITION in round {}",
+                    agent.getMetadata().name(), currentRound + 1);
             }
         }
-        sb.append(String.format("### Your Turn\nYou are **%s** (%s).\n" +
-            "Based on the discussion above, provide your perspective.\n" +
-            "If you think a consensus is reached, state your final conclusion.\n",
-            agent.getMetadata().name(), agent.getMetadata().description()));
+
+        return hasNewContent;
+    }
+
+    private void postToBlackboard(Agent agent, AgentResponse response, DiscussionTurn turn) {
+        if (blackboard == null) return;
+        Map<String, Object> meta = new HashMap<>();
+        meta.put("speaker", agent.getMetadata().name());
+        meta.put("round", currentRound);
+        meta.put("turnIndex", turn.turnIndex);
+        meta.put("role", agent.getMetadata().role().name());
+        meta.put("isFinalPosition", response.isCollaborationFinished());
+        Message record = new Message(
+            UUID.randomUUID().toString(), Message.Role.ASSISTANT,
+            response.getContent(),
+            Collections.unmodifiableMap(meta),
+            Instant.now(), null, null
+        );
+        blackboard.post(record);
+    }
+
+    private void postRoundTransitionMarker(Agent agent, int turnIdx) {
+        if (blackboard == null) return;
+        if (turnIdx == participants.size() - 1) {
+            blackboard.post(Message.system(String.format(
+                "=== Round %d Complete ===\n" +
+                "All participants have spoken. Moving to Round %d for cross-examination and rebuttals.",
+                currentRound + 1, currentRound + 2
+            )));
+        } else {
+            String nextSpeaker = participants.get(turnIdx + 1).getMetadata().name();
+            blackboard.post(Message.system(String.format(
+                "Next speaker: %s — please respond to the discussion so far.", nextSpeaker
+            )));
+        }
+    }
+
+    private String buildCollaborativePrompt(Agent agent, List<DiscussionTurn> transcript, String topic) {
+        StringBuilder sb = new StringBuilder();
+
+        if (transcript.isEmpty()) {
+            sb.append("## Multi-Role Collaborative Discussion — Opening Round\n\n");
+            sb.append("### Discussion Topic\n").append(topic).append("\n\n");
+            sb.append("### Participants\n");
+            for (int i = 0; i < participants.size(); i++) {
+                Agent p = participants.get(i);
+                sb.append(i + 1).append(". **").append(p.getMetadata().name())
+                  .append("**: ").append(p.getMetadata().description()).append("\n");
+            }
+            sb.append("\n### Your Opening Statement\n");
+            sb.append("You are **").append(agent.getMetadata().name())
+              .append("** (").append(agent.getMetadata().description()).append(").\n\n");
+            sb.append("Provide your initial analysis and position. Be specific and data-driven. ");
+            sb.append("Do NOT declare a final position yet — this is just the opening round.\n");
+        } else {
+            sb.append("## Multi-Role Collaborative Discussion — Round ").append(currentRound + 1).append("\n\n");
+            sb.append("### Discussion Topic\n").append(topic).append("\n\n");
+
+            sb.append("### Complete Discussion History\n");
+            sb.append("Below is everything said so far. Read carefully — your job is to engage with ");
+            sb.append("specific arguments made by other participants.\n\n");
+
+            int displayNum = 1;
+            int lastRound = -1;
+            for (DiscussionTurn turn : transcript) {
+                if (turn.round != lastRound) {
+                    sb.append("\n===== ROUND ").append(turn.round + 1).append(" =====\n\n");
+                    lastRound = turn.round;
+                }
+                sb.append("**[#").append(displayNum).append("] ")
+                  .append(turn.speakerName).append("**:\n");
+                sb.append(turn.content).append("\n\n");
+                displayNum++;
+            }
+
+            sb.append("### Cross-Reference Requirements\n");
+            sb.append("You MUST engage with others' arguments:\n");
+            sb.append("1. **Quote or cite** at least one specific [#N] from another participant\n");
+            sb.append("2. State whether you **agree** or **disagree**, and explain WHY\n");
+            sb.append("3. Add a **new insight** that hasn't been mentioned yet\n");
+            sb.append("4. If someone challenged your earlier position, **defend or revise** it\n\n");
+        }
+
+        sb.append("### Your Turn\n");
+        sb.append("You are **").append(agent.getMetadata().name())
+          .append("** (").append(agent.getMetadata().description()).append(").\n\n");
+        sb.append("Respond in character. Be direct — address others by name. ");
+        if (currentRound >= maxRounds - 1 || currentRound >= 1) {
+            sb.append("If you believe the discussion should conclude, start your response with ");
+            sb.append("**[FINAL POSITION]** and give your definitive recommendation.\n");
+        } else {
+            sb.append("Do NOT declare a final position yet — there will be more rounds for cross-examination.\n");
+        }
+
         return sb.toString();
     }
 
-    private String summarizeDiscussion(List<AgentExecutionRecord> records) {
-        StringBuilder sb = new StringBuilder("## Discussion Summary\n\n");
-        for (AgentExecutionRecord record : records) {
-            sb.append("**").append(record.agentName()).append("**: ")
-              .append(record.output().getContent()).append("\n\n");
+    private boolean detectConsensus(List<DiscussionTurn> transcript) {
+        if (transcript.size() < participants.size() * 2) {
+            return false;
         }
+
+        long allFinalInLastRound = transcript.stream()
+            .filter(t -> t.round == currentRound)
+            .filter(t -> t.content != null && t.content.toUpperCase().contains("[FINAL POSITION]"))
+            .count();
+
+        return allFinalInLastRound >= participants.size();
+    }
+
+    private boolean detectMajorityFinalPosition(List<DiscussionTurn> transcript) {
+        if (transcript.size() < participants.size()) {
+            return false;
+        }
+
+        long finalCount = transcript.stream()
+            .filter(t -> t.content != null && t.content.toUpperCase().contains("[FINAL POSITION]"))
+            .count();
+
+        if (finalCount >= participants.size() / 2 + 1) {
+            log.info("Majority signaled final position: {}/{}", finalCount, participants.size());
+            return true;
+        }
+        return false;
+    }
+
+    private String buildFinalSummary(List<DiscussionTurn> transcript, String topic) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("========================================\n");
+        sb.append("  MULTI-ROLE COLLABORATIVE DISCUSSION SUMMARY\n");
+        sb.append("========================================\n\n");
+        sb.append("**Topic:** ").append(topic).append("\n\n");
+        sb.append("**Participants:** ");
+        sb.append(participants.stream()
+            .map(a -> a.getMetadata().name() + " (" + a.getMetadata().description() + ")")
+            .collect(Collectors.joining(", ")));
+        sb.append("\n\n");
+
+        int lastRound = -1;
+        for (DiscussionTurn turn : transcript) {
+            if (turn.round != lastRound) {
+                sb.append("--- Round ").append(turn.round + 1).append(" ---\n\n");
+                lastRound = turn.round;
+            }
+            String truncated = turn.content != null && turn.content.length() > 400
+                ? turn.content.substring(0, 400) + "..."
+                : turn.content;
+            sb.append("**").append(turn.speakerName).append("** (").append(turn.speakerDescription).append("):\n");
+            sb.append("> ").append(truncated).append("\n\n");
+        }
+
+        sb.append("========================================\n");
+        sb.append("Discussion completed in ").append(lastRound + 1)
+          .append(" rounds with ").append(transcript.size()).append(" total contributions.\n");
+        sb.append("========================================\n");
+
         return sb.toString();
     }
 
     private TokenUsage aggregateTokenUsage(List<AgentExecutionRecord> records) {
         return records.stream()
             .map(r -> r.output().getTokenUsage())
-            .filter(java.util.Objects::nonNull)
+            .filter(Objects::nonNull)
             .reduce(TokenUsage::merge)
             .orElse(TokenUsage.empty());
+    }
+
+    private static class DiscussionTurn {
+        final int round;
+        final int turnIndex;
+        final String speakerName;
+        final String speakerDescription;
+        final com.agentflow.core.annotation.AgentRole role;
+        final String content;
+
+        DiscussionTurn(int round, int turnIndex, String speakerName,
+                      String speakerDescription, com.agentflow.core.annotation.AgentRole role,
+                      String content) {
+            this.round = round;
+            this.turnIndex = turnIndex;
+            this.speakerName = speakerName;
+            this.speakerDescription = speakerDescription;
+            this.role = role;
+            this.content = content;
+        }
     }
 }

@@ -51,6 +51,8 @@ D:\project-package\agentflow\src\main\java\com\agentflow\model\ModelProvider.jav
 D:\project-package\agentflow\src\main\java\com\agentflow\model\ModelRequest.java
 D:\project-package\agentflow\src\main\java\com\agentflow\model\ModelResponse.java
 D:\project-package\agentflow\src\main\java\com\agentflow\model\ModelRouter.java
+D:\project-package\agentflow\src\main\java\com\agentflow\model\provider\DeepSeekReasoningInterceptor.java
+D:\project-package\agentflow\src\main\java\com\agentflow\model\provider\ReasoningContentCapture.java
 D:\project-package\agentflow\src\main\java\com\agentflow\model\provider\SpringAIModelProvider.java
 D:\project-package\agentflow\src\main\java\com\agentflow\orchestration\CollaborativeOrchestrator.java
 D:\project-package\agentflow\src\main\java\com\agentflow\orchestration\MapReduceOrchestrator.java

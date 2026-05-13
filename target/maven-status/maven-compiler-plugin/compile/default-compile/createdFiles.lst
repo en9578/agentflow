@@ -29,6 +29,7 @@ com\agentflow\core\registry\ToolRegistry.class
 com\agentflow\memory\ConversationMemory$ConversationMemoryConfig.class
 com\agentflow\core\AgentTemplate.class
 com\agentflow\orchestration\MapReduceOrchestrator.class
+com\agentflow\reasoning\planexecute\PlanExecuteReasoningLoop$CompletedStep.class
 com\agentflow\tool\mcp\MCPToolProvider.class
 com\agentflow\memory\InMemoryBlackboard.class
 com\agentflow\core\annotation\Param.class
@@ -40,7 +41,6 @@ com\agentflow\orchestration\OrchestratorFactory$1.class
 com\agentflow\memory\Subscription.class
 com\agentflow\memory\store\MemoryStore.class
 com\agentflow\reasoning\ReasoningStep$StepType.class
-com\agentflow\reasoning\planexecute\PlanExecuteReasoningLoop$PlanStepResult.class
 com\agentflow\core\exception\ToolExecutionException.class
 com\agentflow\core\registry\AgentRegistry.class
 com\agentflow\model\ModelResponse.class
@@ -93,6 +93,7 @@ com\agentflow\orchestration\SupervisorOrchestrator.class
 com\agentflow\memory\store\MemoryStoreType.class
 com\agentflow\reasoning\ReActReasoningLoop.class
 com\agentflow\orchestration\RouterOrchestrator.class
+com\agentflow\reasoning\planexecute\PlanExecuteReasoningLoop$StepResult.class
 com\agentflow\core\exception\AgentTimeoutException.class
 com\agentflow\memory\Blackboard$BlackboardSnapshot.class
 com\agentflow\config\AgentFlowProperties$ProviderConfig.class
@@ -104,6 +105,7 @@ com\agentflow\tool\mcp\MCPConnection.class
 com\agentflow\model\ModelRequest.class
 com\agentflow\config\AgentFlowProperties$McpServerConfig.class
 com\agentflow\config\AgentFlowProperties$ReasoningConfig.class
+com\agentflow\orchestration\CollaborativeOrchestrator$DiscussionTurn.class
 com\agentflow\orchestration\Orchestrator.class
 com\agentflow\core\message\TokenUsage.class
 com\agentflow\orchestration\OrchestrationResult.class

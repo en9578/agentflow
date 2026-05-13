@@ -57,7 +57,6 @@ public class OrchestratorFactory {
                 config.getParticipants().stream().map(name -> agentRegistry.get(name)
                     .orElseThrow(() -> new com.agentflow.core.exception.AgentNotFoundException(name)))
                     .toList(),
-                null,
                 config.getMaxRounds()
             );
         };
