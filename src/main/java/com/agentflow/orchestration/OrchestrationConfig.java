@@ -16,7 +16,8 @@ public class OrchestrationConfig {
     private String supervisor;
     private int maxIterations = 10;
     private List<String> participants;
-    private int maxRounds = 5;
+    private int maxRounds = 0;
+    private long agentTimeoutMs = 0;
     private String model;
     private Map<String, Object> parameters;
 
@@ -40,6 +41,8 @@ public class OrchestrationConfig {
     public void setParticipants(List<String> participants) { this.participants = participants; }
     public int getMaxRounds() { return maxRounds; }
     public void setMaxRounds(int maxRounds) { this.maxRounds = maxRounds; }
+    public long getAgentTimeoutMs() { return agentTimeoutMs; }
+    public void setAgentTimeoutMs(long agentTimeoutMs) { this.agentTimeoutMs = agentTimeoutMs; }
     public String getModel() { return model; }
     public void setModel(String model) { this.model = model; }
     public Map<String, Object> getParameters() { return parameters; }
@@ -60,6 +63,7 @@ public class OrchestrationConfig {
         public Builder maxIterations(int max) { config.setMaxIterations(max); return this; }
         public Builder participants(List<String> participants) { config.setParticipants(participants); return this; }
         public Builder maxRounds(int max) { config.setMaxRounds(max); return this; }
+        public Builder agentTimeoutMs(long timeout) { config.setAgentTimeoutMs(timeout); return this; }
         public OrchestrationConfig build() { return config; }
     }
 }

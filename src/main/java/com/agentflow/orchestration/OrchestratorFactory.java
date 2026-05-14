@@ -1,5 +1,6 @@
 package com.agentflow.orchestration;
 
+import com.agentflow.config.AgentFlowProperties;
 import com.agentflow.core.Agent;
 import com.agentflow.core.annotation.AgentRole;
 import com.agentflow.core.annotation.OrchestrationMode;
@@ -16,12 +17,19 @@ import java.util.List;
 public class OrchestratorFactory {
 
     private final AgentRegistry agentRegistry;
+    private final int globalCollaborativeMaxRounds;
+    private final long globalCollaborativeAgentTimeoutMs;
 
-    public OrchestratorFactory(AgentRegistry agentRegistry) {
+    public OrchestratorFactory(AgentRegistry agentRegistry, AgentFlowProperties properties) {
         this.agentRegistry = agentRegistry;
+        this.globalCollaborativeMaxRounds = properties.getOrchestration().getCollaborativeMaxRounds();
+        this.globalCollaborativeAgentTimeoutMs = properties.getOrchestration().getCollaborativeAgentTimeoutMs();
     }
 
     public Orchestrator create(OrchestrationConfig config) {
+        int effectiveMaxRounds = resolveMaxRounds(config);
+        long effectiveAgentTimeout = resolveAgentTimeout(config);
+
         return switch (config.getMode()) {
             case PIPELINE -> new PipelineOrchestrator(
                 config.getAgents().stream().map(name -> agentRegistry.get(name)
@@ -57,8 +65,23 @@ public class OrchestratorFactory {
                 config.getParticipants().stream().map(name -> agentRegistry.get(name)
                     .orElseThrow(() -> new com.agentflow.core.exception.AgentNotFoundException(name)))
                     .toList(),
-                config.getMaxRounds()
+                effectiveMaxRounds,
+                effectiveAgentTimeout
             );
         };
+    }
+
+    private int resolveMaxRounds(OrchestrationConfig config) {
+        if (config.getMaxRounds() > 0) {
+            return Math.max(1, Math.min(config.getMaxRounds(), 10));
+        }
+        return globalCollaborativeMaxRounds;
+    }
+
+    private long resolveAgentTimeout(OrchestrationConfig config) {
+        if (config.getAgentTimeoutMs() > 0) {
+            return config.getAgentTimeoutMs();
+        }
+        return globalCollaborativeAgentTimeoutMs;
     }
 }

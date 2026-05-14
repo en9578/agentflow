@@ -144,8 +144,8 @@ public class AgentFlowAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    public OrchestratorFactory orchestratorFactory(AgentRegistry agentRegistry) {
-        return new OrchestratorFactory(agentRegistry);
+    public OrchestratorFactory orchestratorFactory(AgentRegistry agentRegistry, AgentFlowProperties properties) {
+        return new OrchestratorFactory(agentRegistry, properties);
     }
 
     @Bean

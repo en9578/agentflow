@@ -22,11 +22,13 @@ public class CollaborativeOrchestrator implements Orchestrator {
     private final List<Agent> participants;
     private Blackboard blackboard;
     private final int maxRounds;
+    private final long agentTimeoutMs;
     private int currentRound = 0;
 
-    public CollaborativeOrchestrator(List<Agent> participants, int maxRounds) {
+    public CollaborativeOrchestrator(List<Agent> participants, int maxRounds, long agentTimeoutMs) {
         this.participants = participants;
         this.maxRounds = maxRounds;
+        this.agentTimeoutMs = agentTimeoutMs;
     }
 
     @Override
@@ -37,6 +39,12 @@ public class CollaborativeOrchestrator implements Orchestrator {
         this.blackboard = context.getBlackboard();
         String topic = context.getInitialMessage().getContent();
 
+        log.info("Starting collaborative discussion: {} participants, max {} rounds, agent timeout {}ms",
+            participants.size(), maxRounds, agentTimeoutMs);
+        for (Agent p : participants) {
+            log.info("  Participant: {} ({})", p.getMetadata().name(), p.getMetadata().description());
+        }
+
         if (blackboard != null) {
             blackboard.clear();
             blackboard.post(Message.system("Discussion topic: " + topic));
@@ -45,14 +53,25 @@ public class CollaborativeOrchestrator implements Orchestrator {
         List<DiscussionTurn> transcript = new ArrayList<>();
         List<AgentExecutionRecord> records = new ArrayList<>();
         currentRound = 0;
+        long overallStart = System.currentTimeMillis();
 
         postOpeningStatement(topic);
 
         for (currentRound = 0; currentRound < maxRounds; currentRound++) {
+            long roundStart = System.currentTimeMillis();
             context.checkCancelled();
 
+            log.info("=== Collaborative Round {}/{} starting ({} participants) ===",
+                currentRound + 1, maxRounds, participants.size());
+
             boolean roundHasNewContent = executeRound(context, transcript, records, topic);
+
+            long roundDuration = System.currentTimeMillis() - roundStart;
+            log.info("=== Round {}/{} completed in {}ms ===",
+                currentRound + 1, maxRounds, roundDuration);
+
             if (!roundHasNewContent) {
+                log.info("No new content in round {}, ending discussion", currentRound + 1);
                 break;
             }
 
@@ -65,15 +84,26 @@ public class CollaborativeOrchestrator implements Orchestrator {
                 log.info("Majority declared final position at round {}", currentRound + 1);
                 break;
             }
+
+            long elapsed = System.currentTimeMillis() - overallStart;
+            long estimatedRemaining = roundDuration > 0
+                ? (maxRounds - currentRound - 1) * roundDuration
+                : 0;
+            log.info("Elapsed: {}ms, est. remaining: {}ms ({} rounds remain)",
+                elapsed, estimatedRemaining, maxRounds - currentRound - 1);
         }
 
+        long totalDuration = System.currentTimeMillis() - overallStart;
         String finalSummary = buildFinalSummary(transcript, topic);
         records.add(new AgentExecutionRecord(
             "SYNTHESIZER", com.agentflow.core.annotation.AgentRole.WORKER, maxRounds,
             Message.user(topic),
             AgentResponse.finalAnswer(finalSummary, TokenUsage.empty()),
-            0, Instant.now(), Instant.now()
+            totalDuration, Instant.now(), Instant.now()
         ));
+
+        log.info("Collaborative discussion finished in {}ms, {} rounds, {} turns",
+            totalDuration, currentRound, transcript.size());
 
         return OrchestrationResult.completed(context.getOrchestrationId(),
             records, aggregateTokenUsage(records), finalSummary);
@@ -104,6 +134,10 @@ public class CollaborativeOrchestrator implements Orchestrator {
             AgentContext agentCtx = context.getAgentContext(agent.getMetadata().name());
             String speakerPrompt = buildCollaborativePrompt(agent, transcript, topic);
 
+            log.info("  [Round {}/{}, Turn {}/{}] {} starting...",
+                currentRound + 1, maxRounds, turnIdx + 1, participants.size(),
+                agent.getMetadata().name());
+
             long startMs = System.currentTimeMillis();
             AgentResponse response;
             try {
@@ -113,6 +147,16 @@ public class CollaborativeOrchestrator implements Orchestrator {
                 response = AgentResponse.error("[" + agent.getMetadata().name() + "] Error: " + e.getMessage());
             }
             long durationMs = System.currentTimeMillis() - startMs;
+
+            log.info("  [Round {}/{}, Turn {}/{}] {} finished in {}ms ({} chars)",
+                currentRound + 1, maxRounds, turnIdx + 1, participants.size(),
+                agent.getMetadata().name(), durationMs,
+                response.getContent() != null ? response.getContent().length() : 0);
+
+            if (durationMs > agentTimeoutMs) {
+                log.warn("  Agent {} took {}ms, exceeding timeout of {}ms",
+                    agent.getMetadata().name(), durationMs, agentTimeoutMs);
+            }
 
             DiscussionTurn turn = new DiscussionTurn(
                 currentRound, turnIdx,

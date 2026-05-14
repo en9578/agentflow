@@ -129,14 +129,17 @@ public class AgentFlowProperties {
     public static class OrchestrationConfig {
         private int defaultMaxIterations = 10;
         private long defaultTimeoutMs = 300_000;
-        private int collaborativeMaxRounds = 5;
+        private int collaborativeMaxRounds = 3;
+        private long collaborativeAgentTimeoutMs = 120_000;
 
         public int getDefaultMaxIterations() { return defaultMaxIterations; }
         public void setDefaultMaxIterations(int v) { this.defaultMaxIterations = v; }
         public long getDefaultTimeoutMs() { return defaultTimeoutMs; }
         public void setDefaultTimeoutMs(long v) { this.defaultTimeoutMs = v; }
         public int getCollaborativeMaxRounds() { return collaborativeMaxRounds; }
-        public void setCollaborativeMaxRounds(int v) { this.collaborativeMaxRounds = v; }
+        public void setCollaborativeMaxRounds(int v) { this.collaborativeMaxRounds = Math.max(1, Math.min(v, 10)); }
+        public long getCollaborativeAgentTimeoutMs() { return collaborativeAgentTimeoutMs; }
+        public void setCollaborativeAgentTimeoutMs(long v) { this.collaborativeAgentTimeoutMs = v; }
     }
 
     public static class AgentConfig {
