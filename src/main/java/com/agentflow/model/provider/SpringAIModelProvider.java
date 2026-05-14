@@ -57,6 +57,7 @@ public class SpringAIModelProvider implements ModelProvider {
                 prompt = new Prompt(springMessages,
                     ToolCallingChatOptions.builder()
                         .toolCallbacks(callbacks)
+                        .internalToolExecutionEnabled(false)
                         .build());
             } else {
                 prompt = new Prompt(springMessages);
