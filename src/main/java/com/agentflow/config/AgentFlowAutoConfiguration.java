@@ -14,7 +14,7 @@ import com.agentflow.memory.store.InMemoryMemoryStore;
 import com.agentflow.memory.store.MemoryStore;
 import com.agentflow.model.ModelProvider;
 import com.agentflow.model.ModelRouter;
-import com.agentflow.model.provider.DeepSeekReasoningInterceptor;
+import com.agentflow.model.provider.ReasoningContentInterceptor;
 import com.agentflow.model.provider.SpringAIModelProvider;
 import com.agentflow.orchestration.OrchestratorFactory;
 import com.agentflow.reasoning.ReasoningLoop;
@@ -38,7 +38,9 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 @AutoConfiguration
 @EnableConfigurationProperties(AgentFlowProperties.class)
@@ -101,9 +103,18 @@ public class AgentFlowAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    public ModelRouter modelRouter(List<ModelProvider> providers) {
-        log.info("Creating ModelRouter with {} providers", providers.size());
-        return new ModelRouter(providers);
+    public ModelRouter modelRouter(List<ModelProvider> providers, AgentFlowProperties properties) {
+        String defaultModel = properties.getModel().getDefaultModel();
+        ModelRouter router = new ModelRouter(providers, defaultModel);
+
+        if (!properties.getModel().getProviders().isEmpty() && providers.isEmpty()) {
+            log.warn("ProviderConfig entries are configured but no ModelProvider beans are available. "
+                + "Ensure spring-ai-openai is on the classpath.");
+        }
+
+        log.info("Creating ModelRouter with {} providers, default model: {}",
+            router.getAvailableModels().size(), defaultModel);
+        return router;
     }
 
     @Bean
@@ -165,7 +176,13 @@ public class AgentFlowAutoConfiguration {
     public static class SpringAIIntegrationConfig {
 
         @Bean
-        public ModelProvider springAIModelProvider(ObjectProvider<ChatModel> chatModelProvider, AgentFlowProperties properties) {
+        public ModelProvider springAIModelProvider(ObjectProvider<ChatModel> chatModelProvider,
+                                                    AgentFlowProperties properties) {
+            if (!properties.getModel().getProviders().isEmpty()) {
+                log.info("ProviderConfig entries found, skipping auto-configured ChatModel provider");
+                return null;
+            }
+
             ChatModel chatModel = chatModelProvider.getIfAvailable();
             if (chatModel == null) {
                 log.info("No ChatModel bean available, skipping SpringAIModelProvider creation");
@@ -178,14 +195,103 @@ public class AgentFlowAutoConfiguration {
         }
 
         @Bean
-        public org.springframework.boot.web.client.RestClientCustomizer reasoningContentRestClientCustomizer(
-                ObjectProvider<org.springframework.ai.autoconfigure.openai.OpenAiConnectionProperties> connectionProperties) {
+        public org.springframework.boot.web.client.RestClientCustomizer reasoningContentRestClientCustomizer() {
             return builder -> {
-                var props = connectionProperties.getIfAvailable();
-                String baseUrl = props != null ? props.getBaseUrl() : "https://api.openai.com";
-                builder.requestInterceptor(new DeepSeekReasoningInterceptor(baseUrl));
-                log.debug("Registered DeepSeek reasoning content interceptor for base URL: {}", baseUrl);
+                builder.requestInterceptor(new ReasoningContentInterceptor());
+                log.debug("Registered reasoning content interceptor (DeepSeek-aware)");
             };
+        }
+    }
+
+    @Configuration
+    @ConditionalOnClass(name = "org.springframework.ai.openai.OpenAiChatModel")
+    public static class OpenAICompatibleProviderConfig {
+
+        private static final Logger log = LoggerFactory.getLogger(OpenAICompatibleProviderConfig.class);
+
+        @Bean
+        OpenAiCompatibleProviderRegistrar openAiCompatibleProviderRegistrar(
+                ModelRouter modelRouter, AgentFlowProperties properties) {
+            var registrar = new OpenAiCompatibleProviderRegistrar(modelRouter, properties);
+            registrar.registerProviders();
+            return registrar;
+        }
+    }
+
+    static class OpenAiCompatibleProviderRegistrar {
+
+        private static final Logger log = LoggerFactory.getLogger(OpenAiCompatibleProviderRegistrar.class);
+
+        private final ModelRouter modelRouter;
+        private final AgentFlowProperties properties;
+
+        OpenAiCompatibleProviderRegistrar(ModelRouter modelRouter, AgentFlowProperties properties) {
+            this.modelRouter = modelRouter;
+            this.properties = properties;
+        }
+
+        void registerProviders() {
+            Map<String, AgentFlowProperties.ProviderConfig> configs = properties.getModel().getProviders();
+            if (configs == null || configs.isEmpty()) return;
+
+            for (var entry : configs.entrySet()) {
+                AgentFlowProperties.ProviderConfig config = entry.getValue();
+                String providerName = entry.getKey();
+
+                if (config.getApiKey() == null || config.getApiKey().isEmpty()) {
+                    log.warn("Provider '{}' has no API key configured, skipping", providerName);
+                    continue;
+                }
+                if (config.getBaseUrl() == null || config.getBaseUrl().isEmpty()) {
+                    log.warn("Provider '{}' has no base URL configured, skipping", providerName);
+                    continue;
+                }
+
+                String type = config.getType() != null ? config.getType() : "openai-compatible";
+                if (!"openai-compatible".equals(type)) {
+                    log.warn("Provider '{}' has unsupported type '{}', skipping", providerName, type);
+                    continue;
+                }
+
+                try {
+                    createAndRegisterProvider(providerName, config);
+                } catch (Exception e) {
+                    log.error("Failed to create provider '{}': {}", providerName, e.getMessage(), e);
+                }
+            }
+        }
+
+        private void createAndRegisterProvider(String name, AgentFlowProperties.ProviderConfig config) {
+            boolean isDeepSeek = config.getBaseUrl().contains("deepseek.com");
+
+            var apiBuilder = org.springframework.ai.openai.api.OpenAiApi.builder()
+                .baseUrl(config.getBaseUrl())
+                .apiKey(config.getApiKey());
+
+            if (isDeepSeek) {
+                var restClientBuilder = org.springframework.web.client.RestClient.builder();
+                restClientBuilder.requestInterceptor(new ReasoningContentInterceptor());
+                apiBuilder.restClientBuilder(restClientBuilder);
+            }
+
+            var api = apiBuilder.build();
+
+            List<String> models = config.getModels();
+            if (models.isEmpty()) {
+                models = List.of(properties.getModel().getDefaultModel());
+            }
+            String defaultModel = models.get(0);
+
+            var options = org.springframework.ai.openai.OpenAiChatOptions.builder()
+                .model(defaultModel)
+                .build();
+
+            var chatModel = new org.springframework.ai.openai.OpenAiChatModel(api, options);
+
+            ModelProvider provider = new SpringAIModelProvider(chatModel, name, defaultModel, models);
+            modelRouter.registerProvider(provider);
+            log.info("Registered provider '{}' with base URL: {}, models: {}, deepSeek: {}",
+                name, config.getBaseUrl(), models, isDeepSeek);
         }
     }
 }

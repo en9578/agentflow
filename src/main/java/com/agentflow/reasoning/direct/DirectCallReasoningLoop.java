@@ -52,7 +52,9 @@ public class DirectCallReasoningLoop implements ReasoningLoop {
     }
 
     private String resolveModel(AgentContext context) {
-        return context.getModel() != null && !context.getModel().isEmpty() ?
-            context.getModel() : "qwen-turbo";
+        if (context.getModel() != null && !context.getModel().isEmpty()) {
+            return context.getModel();
+        }
+        return modelRouter.getDefaultModel();
     }
 }

@@ -19,7 +19,6 @@ com\agentflow\core\exception\ModelNotFoundException.class
 com\agentflow\core\registry\InMemoryToolRegistry.class
 com\agentflow\reasoning\planexecute\PlanExecuteReasoningLoop$PlanExecuteConfig.class
 com\agentflow\core\annotation\ToolErrorStrategy.class
-com\agentflow\model\provider\DeepSeekReasoningInterceptor$BufferedClientHttpResponse.class
 com\agentflow\core\ParameterType.class
 com\agentflow\core\message\AgentResponse.class
 com\agentflow\memory\TokenCounter.class
@@ -34,6 +33,7 @@ com\agentflow\tool\mcp\MCPToolProvider.class
 com\agentflow\memory\InMemoryBlackboard.class
 com\agentflow\core\annotation\Param.class
 com\agentflow\model\provider\SpringAIModelProvider.class
+com\agentflow\config\AgentFlowAutoConfiguration$OpenAICompatibleProviderConfig.class
 com\agentflow\memory\Blackboard$BlackboardStats.class
 com\agentflow\tool\mcp\MCPToolProvider$MCPConnectionConfig.class
 com\agentflow\core\exception\ModelException.class
@@ -63,12 +63,12 @@ com\agentflow\model\ModelRouter.class
 com\agentflow\memory\store\InMemoryMemoryStore.class
 com\agentflow\config\AgentFlowAutoConfiguration.class
 com\agentflow\core\annotation\OrchestrationMode.class
-com\agentflow\model\provider\DeepSeekReasoningInterceptor.class
 com\agentflow\core\exception\AgentFlowException.class
 com\agentflow\core\exception\OrchestrationException.class
 com\agentflow\orchestration\OrchestrationContext.class
 com\agentflow\model\ModelProvider.class
 com\agentflow\memory\Memory.class
+com\agentflow\config\AgentFlowAutoConfiguration$OpenAiCompatibleProviderRegistrar.class
 com\agentflow\orchestration\OrchestrationStatus.class
 com\agentflow\core\MethodHandle.class
 com\agentflow\model\provider\ReasoningContentCapture.class
@@ -79,6 +79,7 @@ com\agentflow\orchestration\OrchestratorFactory.class
 com\agentflow\config\AgentFlowAutoConfiguration$SpringAIIntegrationConfig.class
 com\agentflow\core\event\AgentEvent.class
 com\agentflow\memory\InMemoryBlackboard$SubscriptionEntry.class
+com\agentflow\model\provider\ReasoningContentInterceptor.class
 com\agentflow\core\Agent.class
 com\agentflow\memory\ConversationMemory.class
 com\agentflow\core\AgentMetadata.class
@@ -110,4 +111,5 @@ com\agentflow\orchestration\Orchestrator.class
 com\agentflow\core\message\TokenUsage.class
 com\agentflow\orchestration\OrchestrationResult.class
 com\agentflow\reasoning\ReasoningLoop.class
+com\agentflow\model\provider\ReasoningContentInterceptor$BufferedClientHttpResponse.class
 com\agentflow\core\message\ToolResult.class

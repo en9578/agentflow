@@ -15,33 +15,36 @@ import org.springframework.http.client.ClientHttpResponse;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
+import java.util.Set;
 
-public class DeepSeekReasoningInterceptor implements ClientHttpRequestInterceptor {
+public class ReasoningContentInterceptor implements ClientHttpRequestInterceptor {
 
-    private static final Logger log = LoggerFactory.getLogger(DeepSeekReasoningInterceptor.class);
+    private static final Logger log = LoggerFactory.getLogger(ReasoningContentInterceptor.class);
     private static final ObjectMapper MAPPER = new ObjectMapper();
-
-    private final String apiBaseUrl;
-
-    public DeepSeekReasoningInterceptor(String apiBaseUrl) {
-        this.apiBaseUrl = apiBaseUrl;
-    }
+    private static final Set<String> DEEPSEEK_HOSTS = Set.of(
+        "api.deepseek.com",
+        "chat.deepseek.com"
+    );
 
     @Override
     public ClientHttpResponse intercept(HttpRequest request, byte[] body,
                                          ClientHttpRequestExecution execution) throws IOException {
         String url = request.getURI().toString();
         boolean isChatCompletion = url.contains("/chat/completions");
-        boolean isTargetApi = apiBaseUrl == null || url.contains(apiBaseUrl.replace("https://", ""));
 
-        if (!isChatCompletion || !isTargetApi) {
+        if (!isChatCompletion) {
             return execution.execute(request, body);
         }
 
+        boolean isDeepSeek = DEEPSEEK_HOSTS.stream()
+            .anyMatch(host -> url.contains(host));
+
         ReasoningContentCapture.clear();
 
-        byte[] modifiedBody = injectThinkingDisabled(body);
+        byte[] modifiedBody = body;
+        if (isDeepSeek) {
+            modifiedBody = injectThinkingDisabled(body);
+        }
 
         ClientHttpResponse response = execution.execute(request, modifiedBody);
 

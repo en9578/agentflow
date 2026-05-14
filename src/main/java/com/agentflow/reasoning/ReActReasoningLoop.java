@@ -172,7 +172,6 @@ public class ReActReasoningLoop implements ReasoningLoop {
         if (context.getModel() != null && !context.getModel().isEmpty()) {
             return context.getModel();
         }
-        List<String> available = modelRouter.getAvailableModels();
-        return available.isEmpty() ? "mock-model" : available.get(0);
+        return modelRouter.getDefaultModel();
     }
 }

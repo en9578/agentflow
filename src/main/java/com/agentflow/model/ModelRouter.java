@@ -18,6 +18,7 @@ public class ModelRouter {
     private final List<ModelProvider> providers;
     private final Map<String, ModelProvider> modelProviderMap;
     private final Map<String, FallbackConfig> fallbackConfigs;
+    private final String defaultModel;
 
     public record FallbackConfig(List<String> fallbackModels, int maxRetries, long retryDelayMs) {
         public static FallbackConfig defaults() {
@@ -26,7 +27,12 @@ public class ModelRouter {
     }
 
     public ModelRouter(List<ModelProvider> providers) {
+        this(providers, null);
+    }
+
+    public ModelRouter(List<ModelProvider> providers, String defaultModel) {
         this.providers = providers != null ? new ArrayList<>(providers) : new ArrayList<>();
+        this.defaultModel = defaultModel;
         this.modelProviderMap = new ConcurrentHashMap<>();
         this.fallbackConfigs = new ConcurrentHashMap<>();
         for (ModelProvider provider : this.providers) {
@@ -100,5 +106,13 @@ public class ModelRouter {
 
     public List<String> getAvailableModels() {
         return new ArrayList<>(modelProviderMap.keySet());
+    }
+
+    public String getDefaultModel() {
+        if (defaultModel != null && !defaultModel.isEmpty()) {
+            return defaultModel;
+        }
+        List<String> available = getAvailableModels();
+        return available.isEmpty() ? "mock-model" : available.get(0);
     }
 }

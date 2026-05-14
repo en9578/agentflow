@@ -69,7 +69,7 @@ public class PlanExecuteReasoningLoop implements ReasoningLoop {
 
                 log.info("Executing step {}/{}: {}", stepIdx + 1, plan.steps().size(), step.description());
 
-                StepResult result = executeStep(model, input.getContent(), plan, step,
+                StepResult result = executeStep(context, model, input.getContent(), plan, step,
                     completedSteps, availableTools, conversation);
 
                 if (result.tokenUsage() != null) {
@@ -180,7 +180,7 @@ public class PlanExecuteReasoningLoop implements ReasoningLoop {
         }
     }
 
-    private StepResult executeStep(String model, String task, Plan plan, PlanStep step,
+    private StepResult executeStep(AgentContext context, String model, String task, Plan plan, PlanStep step,
                                     List<CompletedStep> previousResults, List<ToolDefinition> tools,
                                     List<Message> conversation) {
         StringBuilder contextBuilder = new StringBuilder();
@@ -221,7 +221,7 @@ public class PlanExecuteReasoningLoop implements ReasoningLoop {
             log.info("Step '{}' returned {} tool call(s)", step.description(), response.getToolCalls().size());
             for (ToolCall toolCall : response.getToolCalls()) {
                 try {
-                    String result = toolExecutor.execute(toolCall, tools, null);
+                    String result = toolExecutor.execute(toolCall, tools, context);
                     toolResults.add(ToolResult.success(toolCall.id(), result, 0));
                     log.info("  Tool {} → {}", toolCall.functionName(),
                         result.length() > 100 ? result.substring(0, 100) + "..." : result);
@@ -385,8 +385,10 @@ public class PlanExecuteReasoningLoop implements ReasoningLoop {
     }
 
     private String resolveModel(AgentContext context) {
-        return context.getModel() != null && !context.getModel().isEmpty()
-            ? context.getModel() : "deepseek-v4-pro";
+        if (context.getModel() != null && !context.getModel().isEmpty()) {
+            return context.getModel();
+        }
+        return modelRouter.getDefaultModel();
     }
 
     record Plan(String summary, List<PlanStep> steps) {}
